@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ResultStatusBadge, PriorityBadge } from "@/components/StatusBadge";
 import CaseStepEditor from "@/components/CaseStepEditor";
+import ExcelImportDialog from "@/components/ExcelImportDialog";
 import { apiClient } from "@/lib/api-client";
 import { formatDateTime, formatDuration, formatPercent } from "@/lib/format";
 import type { ResultStatus, CasePriority } from "@/lib/constants";
@@ -74,6 +75,7 @@ export default function RunDetailPage() {
   const [timer, setTimer] = useState<number | null>(null);
   const [timerStart, setTimerStart] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showImport, setShowImport] = useState(false);
 
   const fetchData = useCallback(async () => {
     const [runData, resultsData] = await Promise.all([
@@ -199,6 +201,26 @@ export default function RunDetailPage() {
     fetchData();
   }
 
+  const resultImportFields = [
+    { key: "caseId", label: "케이스 ID" },
+    { key: "title", label: "케이스 제목" },
+    { key: "status", label: "결과 상태", required: true },
+    { key: "comment", label: "코멘트" },
+    { key: "durationMs", label: "소요시간(ms)" },
+  ];
+
+  async function handleResultImport(rows: Record<string, string>[]) {
+    const result = await apiClient<{ success: number; errors: string[] }>(
+      `/api/projects/${projectId}/runs/${runId}/results/import`,
+      {
+        method: "POST",
+        body: { results: rows },
+      },
+    );
+    if (result.success > 0) fetchData();
+    return result;
+  }
+
   if (loading || !run) {
     return <div className="text-center text-muted py-16">로딩 중...</div>;
   }
@@ -218,7 +240,15 @@ export default function RunDetailPage() {
       <div className="w-80 shrink-0 flex flex-col rounded-xl border border-card-border bg-card overflow-hidden">
         <div className="p-4 border-b border-card-border">
           <div className="flex items-center justify-between mb-2">
-            <h2 className="font-semibold text-foreground">{run.name}</h2>
+            <h2 className="font-semibold text-foreground truncate">
+              {run.name}
+            </h2>
+            <button
+              onClick={() => setShowImport(true)}
+              className="shrink-0 rounded-lg border border-card-border px-2 py-1 text-xs text-muted hover:text-foreground transition-colors"
+            >
+              엑셀 입력
+            </button>
           </div>
           <div className="flex gap-2 text-xs">
             <span className="text-success">P:{run.passedCount}</span>
@@ -362,6 +392,14 @@ export default function RunDetailPage() {
           </div>
         )}
       </div>
+
+      <ExcelImportDialog
+        open={showImport}
+        onClose={() => setShowImport(false)}
+        fields={resultImportFields}
+        onImport={handleResultImport}
+        title="엑셀로 결과 일괄 입력"
+      />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import FolderTree from "@/components/FolderTree";
 import { PriorityBadge } from "@/components/StatusBadge";
 import EmptyState from "@/components/EmptyState";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import ExcelImportDialog from "@/components/ExcelImportDialog";
 import { apiClient } from "@/lib/api-client";
 import type { CasePriority } from "@/lib/constants";
 import type { CaseStep } from "@/db/schema";
@@ -42,6 +43,7 @@ export default function CasesPage() {
   const [newTitle, setNewTitle] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showImport, setShowImport] = useState(false);
 
   const fetchFolders = useCallback(async () => {
     const data = await apiClient<Folder[]>(
@@ -138,6 +140,27 @@ export default function CasesPage() {
     }
   }
 
+  const caseImportFields = [
+    { key: "title", label: "제목", required: true },
+    { key: "priority", label: "우선순위" },
+    { key: "caseType", label: "유형" },
+    { key: "status", label: "상태" },
+    { key: "precondition", label: "사전조건" },
+    { key: "tags", label: "태그" },
+  ];
+
+  async function handleCaseImport(rows: Record<string, string>[]) {
+    const result = await apiClient<{ success: number; errors: string[] }>(
+      `/api/projects/${projectId}/cases/import`,
+      {
+        method: "POST",
+        body: { cases: rows },
+      },
+    );
+    if (result.success > 0) fetchCases();
+    return result;
+  }
+
   return (
     <div className="flex gap-6 h-[calc(100vh-8rem)]">
       {/* Folder sidebar */}
@@ -161,6 +184,12 @@ export default function CasesPage() {
             placeholder="케이스 검색..."
             className="flex-1"
           />
+          <button
+            onClick={() => setShowImport(true)}
+            className="shrink-0 rounded-lg border border-card-border px-4 py-2 text-sm text-muted hover:text-foreground transition-colors"
+          >
+            엑셀 업로드
+          </button>
           <button
             onClick={() => setShowCreate(true)}
             className="shrink-0 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
@@ -311,6 +340,14 @@ export default function CasesPage() {
         confirmLabel="삭제"
         onConfirm={handleBulkDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ExcelImportDialog
+        open={showImport}
+        onClose={() => setShowImport(false)}
+        fields={caseImportFields}
+        onImport={handleCaseImport}
+        title="엑셀로 케이스 일괄 등록"
       />
     </div>
   );
